@@ -1,0 +1,6 @@
+
+{
+  "name": "RH Ponto - Gestor de Recursos Humanos",
+  "description": "Sistema administrativo para monitoramento e gestão de batidas de ponto, permitindo inserção manual, validação e visualização de históricos de funcionários.",
+  "requestFramePermissions": []
+}
