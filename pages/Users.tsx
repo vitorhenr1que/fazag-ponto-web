@@ -140,7 +140,10 @@ const Users: React.FC = () => {
                 users.map((u) => (
                   <tr key={u.id} className="hover:bg-slate-50 transition-colors group">
                     <td className="px-8 py-5">
-                      <p className="font-bold text-slate-900 group-hover:text-blue-600 transition-colors">{u.nome}</p>
+                      <Link to={`/users/${u.id}`}>
+                        <p className="font-bold text-slate-900 group-hover:text-blue-600 transition-colors">{u.nome}</p>
+                      </Link>
+                      
                       <p className="text-[10px] text-slate-400 mt-0.5 uppercase tracking-wider">Funcionário</p>
                     </td>
                     <td className="px-8 py-5 text-slate-600 font-medium">{formatCPF(u.cpf)}</td>

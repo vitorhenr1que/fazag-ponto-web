@@ -6,6 +6,7 @@ export const formatCPF = (cpf: string) => {
 };
 
 export const formatDateBR = (date: string | Date) => {
+  const d = typeof date === 'string' ? new Date(date.includes('T') ? date : date + 'T12:00:00') : date;
   return new Intl.DateTimeFormat('pt-BR', {
     day: '2-digit',
     month: '2-digit',
@@ -13,7 +14,12 @@ export const formatDateBR = (date: string | Date) => {
     hour: '2-digit',
     minute: '2-digit',
     second: '2-digit'
-  }).format(new Date(date));
+  }).format(d);
+};
+
+export const parseDateNoTimezone = (dateStr: string) => {
+  const [year, month, day] = dateStr.split('-').map(Number);
+  return new Date(year, month - 1, day);
 };
 
 export const getPunchTypeName = (type: PunchType) => {

@@ -44,10 +44,71 @@ export interface PaginationParams {
   limit: number;
 }
 
+
 export interface HistoryFilters {
   from?: string;
   to?: string;
   type?: PunchType;
   status?: boolean | 'all';
   protocolo?: string;
+}
+
+export type NoteType = 'FOLGA' | 'FERIAS' | 'RECESSO' | 'OUTRO';
+
+export interface UserNote {
+  id: string;
+  type: NoteType;
+  startDate: string;
+  endDate: string;
+  note: string;
+}
+
+export interface MonthlyAverageResponse {
+  userId: string;
+  year: number;
+  month: number;
+  averages: {
+    ENTRY: string | null;
+    BREAK_START: string | null;
+    BREAK_END: string | null;
+    EXIT: string | null;
+  };
+  samples: {
+    ENTRY: number;
+    BREAK_START: number;
+    BREAK_END: number;
+    EXIT: number;
+  };
+}
+
+export interface DayReport {
+  date: string;
+  punches: {
+    ENTRY: string | null;
+    BREAK_START: string | null;
+    BREAK_END: string | null;
+    EXIT: string | null;
+  };
+  workedMinutes: number;
+  workedLabel: string;
+  status: 'OK' | 'INCOMPLETE' | 'JUSTIFICADO';
+  observation: string | null;
+}
+
+export interface ReportTimeCardsResponse {
+  user: {
+    id: string;
+    nome: string;
+    cpf: string;
+  };
+  range: {
+    start: string;
+    end: string;
+  };
+  days: DayReport[];
+  totals: {
+    workedMinutes: number;
+    workedLabel: string;
+    incompleteDays: number;
+  };
 }
