@@ -1,5 +1,5 @@
 
-import React, { createContext, useContext, useState, useEffect } from 'react';
+import { createContext, useContext, useState, useEffect } from 'react';
 
 interface AuthContextType {
   isAuthenticated: boolean;
@@ -24,7 +24,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
   const login = (password: string) => {
     // Basic mock authentication
-    if (password === 'admin123') {
+    if (password === import.meta.env.VITE_ADMIN_PASS) {
       localStorage.setItem('rh_auth', 'true');
       setIsAuthenticated(true);
       return true;
