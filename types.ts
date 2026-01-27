@@ -11,6 +11,10 @@ export interface User {
   nome: string;
   cpf: string;
   deviceId: string;
+  funcao?: string;
+  departamento?: string;
+  admissao?: string;
+  pisPasep?: string;
   createdAt: string;
   updatedAt: string;
 }

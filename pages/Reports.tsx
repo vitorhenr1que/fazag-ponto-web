@@ -3,7 +3,8 @@ import { useState, useEffect, useMemo } from 'react';
 import { reportsService } from '../services/api';
 import { userRepository } from '../repositories/factory';
 import { UserSummary, ReportTimeCardsResponse } from '../types';
-import { formatDateBR, parseDateNoTimezone } from '../lib/utils';
+import { formatDateBR, parseDateNoTimezone, formatDate, formatTime } from '../lib/utils';
+
 import {
     Calendar,
     User,
@@ -15,12 +16,35 @@ import {
     CheckCircle2,
     HelpCircle,
     ChevronRight,
-    Filter
+    Filter,
+    FileText,
+    Eye
 } from 'lucide-react';
+
+
+
 
 type FilterMode = 'DAY' | 'WEEK' | 'MONTH' | 'CUSTOM';
 
+// Helper local para tratar horário do relatório que vem como string UTC (ex: "13:00" para 10:00 Bahia)
+const formatReportTime = (time: string | null, dateStr: string) => {
+    if (!time) return '--:--';
+
+    // Se já for ISO completo, usa o formatTime padrão
+    if (time.includes('T')) return formatTime(time);
+
+    // Se for formato HH:mm ou HH:mm:ss, assumimos que é UTC e combinamos com a data para converter
+    if (time.match(/^\d{2}:\d{2}/)) {
+        // Reconstrói ISO em UTC: YYYY-MM-DDTHH:mm:00Z
+        const iso = `${dateStr}T${time.length === 5 ? time + ':00' : time}Z`;
+        return formatTime(iso);
+    }
+
+    return time;
+};
+
 const Reports: React.FC = () => {
+
     const [users, setUsers] = useState<UserSummary[]>([]);
     const [selectedUserId, setSelectedUserId] = useState<string>('');
     const [filterMode, setFilterMode] = useState<FilterMode>('MONTH');
@@ -28,7 +52,9 @@ const Reports: React.FC = () => {
     const [customEnd, setCustomEnd] = useState<string>('');
     const [reportData, setReportData] = useState<ReportTimeCardsResponse | null>(null);
     const [loading, setLoading] = useState(false);
+    const [loadingPdf, setLoadingPdf] = useState(false);
     const [loadingUsers, setLoadingUsers] = useState(true);
+
     const [userSearchTerm, setUserSearchTerm] = useState('');
     const [showUserDropdown, setShowUserDropdown] = useState(false);
 
@@ -68,6 +94,14 @@ const Reports: React.FC = () => {
         }
     }, [selectedUser]);
 
+    // Helper to format Date to YYYY-MM-DD without timezone shift
+    const toYMD = (d: Date) => {
+        const year = d.getFullYear();
+        const month = String(d.getMonth() + 1).padStart(2, '0');
+        const day = String(d.getDate()).padStart(2, '0');
+        return `${year}-${month}-${day}`;
+    };
+
     // Compute range whenever filterMode or custom dates change
     const range = useMemo(() => {
         const now = new Date();
@@ -90,19 +124,19 @@ const Reports: React.FC = () => {
             end = new Date(now.getFullYear(), now.getMonth() + 1, 0);
             end.setHours(23, 59, 59, 999);
         } else if (filterMode === 'CUSTOM') {
-            if (customStart) {
-                start = new Date(customStart + 'T00:00:00');
-            }
-            if (customEnd) {
-                end = new Date(customEnd + 'T23:59:59');
-            }
+            // If custom, we return the strings directly from state to avoid any Date object shift
+            return {
+                start: customStart,
+                end: customEnd
+            };
         }
 
         return {
-            start: start.toISOString(),
-            end: end.toISOString()
+            start: toYMD(start),
+            end: toYMD(end)
         };
     }, [filterMode, customStart, customEnd]);
+
 
     const handleGenerateReport = async () => {
         if (!selectedUserId || !range.start || !range.end) return;
@@ -148,7 +182,80 @@ const Reports: React.FC = () => {
         }
     };
 
+    const handlePreviewPDF = () => {
+        const { start, end } = range;
+        const userId = selectedUserId;
+
+        // Validações
+        if (!userId) {
+            alert('Por favor, selecione um colaborador.');
+            return;
+        }
+
+        if (!start || !end) {
+            alert('Por favor, selecione as datas de início e fim.');
+            return;
+        }
+
+        if (start > end) {
+            alert('Data inicial não pode ser maior que data final');
+            return;
+        }
+
+        const apiBase = import.meta.env.VITE_API_URL;
+        const url = `${apiBase}/reports/timecards.pdf?userId=${userId}&start=${start}&end=${end}&preview=1`;
+
+        window.open(url, '_blank', 'noopener,noreferrer');
+    };
+
+    const handleDownloadPDF = async () => {
+
+        const { start, end } = range;
+        const userId = selectedUserId;
+
+        // Validações
+        if (!userId) {
+            alert('Por favor, selecione um colaborador.');
+            return;
+        }
+
+        if (!start || !end) {
+            alert('Por favor, selecione as datas de início e fim.');
+            return;
+        }
+
+        if (start > end) {
+            alert('Data inicial não pode ser maior que data final');
+            return;
+        }
+
+        setLoadingPdf(true);
+        try {
+            const apiBase = import.meta.env.VITE_API_URL;
+            const url = `${apiBase}/reports/timecards.pdf?userId=${userId}&start=${start}&end=${end}`;
+            console.log('PDF URL FINAL (Navegação):', url);
+
+            // Abre a URL em uma nova aba ou inicia o download direto
+            // A utilização do 'a' com 'download' respeita o Content-Disposition do backend
+            const link = document.createElement('a');
+            link.href = url;
+            link.target = '_blank';
+            link.download = ''; // O backend define o nome via Content-Disposition
+            document.body.appendChild(link);
+            link.click();
+            document.body.removeChild(link);
+
+        } catch (err: any) {
+            console.error('Erro ao disparar download do PDF:', err);
+            alert('Não foi possível iniciar o download do PDF.');
+        } finally {
+            setLoadingPdf(false);
+        }
+    };
+
+
     const getStatusBadge = (status: string) => {
+
         switch (status) {
             case 'OK':
                 return (
@@ -331,14 +438,41 @@ const Reports: React.FC = () => {
                         </button>
 
                         {reportData && (
-                            <button
-                                onClick={handleDownloadExcel}
-                                className="px-8 py-4 border-2 border-slate-200 text-slate-600 font-bold rounded-2xl hover:bg-slate-50 hover:border-slate-300 transition-all flex items-center justify-center gap-3"
-                            >
-                                <FileDown size={20} className="text-emerald-600" />
-                                Exportar Excel
-                            </button>
+                            <>
+                                <button
+                                    onClick={handleDownloadExcel}
+                                    disabled={loading}
+                                    className="px-8 py-4 border-2 border-slate-200 text-slate-600 font-bold rounded-2xl hover:bg-slate-50 hover:border-slate-300 transition-all flex items-center justify-center gap-3 disabled:opacity-50"
+                                >
+                                    <FileDown size={20} className="text-emerald-600" />
+                                    Exportar Excel
+                                </button>
+
+                                <button
+                                    onClick={handleDownloadPDF}
+                                    disabled={loadingPdf || !selectedUserId || !range.start || !range.end}
+                                    className="px-8 py-4 border-2 border-slate-200 text-slate-600 font-bold rounded-2xl hover:bg-slate-50 hover:border-slate-300 transition-all flex items-center justify-center gap-3 disabled:opacity-50"
+                                >
+                                    {loadingPdf ? (
+                                        <div className="w-5 h-5 border-2 border-slate-300 border-t-blue-600 rounded-full animate-spin" />
+                                    ) : (
+                                        <FileText size={20} className="text-rose-600" />
+                                    )}
+                                    {loadingPdf ? 'Baixando...' : 'Baixar PDF'}
+                                </button>
+
+                                <button
+                                    onClick={handlePreviewPDF}
+                                    disabled={loadingPdf || !selectedUserId || !range.start || !range.end}
+                                    className="px-8 py-4 border-2 border-slate-200 text-slate-600 font-bold rounded-2xl hover:bg-slate-50 hover:border-slate-300 transition-all flex items-center justify-center gap-3 disabled:opacity-50"
+                                >
+                                    <Eye size={20} className="text-blue-600" />
+                                    Visualizar PDF
+                                </button>
+                            </>
                         )}
+
+
                     </div>
                 </div>
             </div>
@@ -398,7 +532,8 @@ const Reports: React.FC = () => {
                                     {reportData.days.map((day, idx) => {
                                         const dateObj = parseDateNoTimezone(day.date);
                                         const weekDay = dateObj.toLocaleDateString('pt-BR', { weekday: 'long' });
-                                        const formattedDate = dateObj.toLocaleDateString('pt-BR');
+                                        const formattedDate = formatDate(dateObj);
+
 
                                         return (
                                             <tr key={idx} className="hover:bg-blue-50/30 transition-colors group">
@@ -410,25 +545,28 @@ const Reports: React.FC = () => {
                                                 </td>
                                                 <td className="px-6 py-5">
                                                     <span className={`text-sm font-mono px-2 py-1 rounded-lg ${day.punches.ENTRY ? 'bg-slate-100 text-slate-700' : 'text-slate-300'}`}>
-                                                        {day.punches.ENTRY || '--:--'}
+                                                        {formatTime(day.punches.ENTRY) || '--:--'}
                                                     </span>
                                                 </td>
                                                 <td className="px-6 py-5 text-center">
                                                     <div className="flex items-center justify-center gap-2">
                                                         <span className={`text-xs font-mono px-2 py-1 rounded-lg ${day.punches.BREAK_START ? 'bg-slate-50 text-slate-600' : 'text-slate-200'}`}>
-                                                            {day.punches.BREAK_START || '--:--'}
+                                                            {formatTime(day.punches.BREAK_START) || '--:--'}
                                                         </span>
                                                         <ArrowRight size={12} className="text-slate-300" />
                                                         <span className={`text-xs font-mono px-2 py-1 rounded-lg ${day.punches.BREAK_END ? 'bg-slate-50 text-slate-600' : 'text-slate-200'}`}>
-                                                            {day.punches.BREAK_END || '--:--'}
+                                                            {formatTime(day.punches.BREAK_END) || '--:--'}
                                                         </span>
                                                     </div>
                                                 </td>
                                                 <td className="px-6 py-5">
                                                     <span className={`text-sm font-mono px-2 py-1 rounded-lg ${day.punches.EXIT ? 'bg-slate-100 text-slate-700' : 'text-slate-300'}`}>
-                                                        {day.punches.EXIT || '--:--'}
+                                                        {formatTime(day.punches.EXIT) || '--:--'}
                                                     </span>
                                                 </td>
+
+
+
                                                 <td className="px-6 py-5 text-right">
                                                     <span className="text-sm font-black text-slate-800 bg-slate-100 px-3 py-1.5 rounded-xl">
                                                         {day.workedLabel}

@@ -65,7 +65,7 @@ export class PrismaUserRepository implements IUserRepository {
   async create(
     payload: Omit<User, "id" | "createdAt" | "updatedAt">
   ): Promise<User> {
-    const { data } = await api.post<CreateUserResponse>("/auth", payload);
+    const { data } = await api.post<CreateUserResponse>("/users", payload);
     return data.user;
   }
 
@@ -173,21 +173,21 @@ export class PrismaHistoricoRepository implements IHistoricoRepository {
    * Se você quiser, crie endpoint: GET /history/pending?page=&limit=
    */
   async listPending(
-  pagination: PaginationParams
-): Promise<{ history: Historico[]; total: number }> {
-  const page = pagination?.page ?? 1;
-  const limit = pagination?.limit ?? 10;
+    pagination: PaginationParams
+  ): Promise<{ history: Historico[]; total: number }> {
+    const page = pagination?.page ?? 1;
+    const limit = pagination?.limit ?? 10;
 
-  const { data } = await api.get<{ history: Historico[]; total: number }>(
-    "/history/pending",
-    { params: { page, limit } }
-  );
+    const { data } = await api.get<{ history: Historico[]; total: number }>(
+      "/history/pending",
+      { params: { page, limit } }
+    );
 
-  return {
-    history: Array.isArray(data?.history) ? data.history : [],
-    total: typeof data?.total === "number" ? data.total : 0,
-  };
-}
+    return {
+      history: Array.isArray(data?.history) ? data.history : [],
+      total: typeof data?.total === "number" ? data.total : 0,
+    };
+  }
 
   /**
    * Criação manual (usada no modal Inserir Manual)

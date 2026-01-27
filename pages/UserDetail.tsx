@@ -4,8 +4,12 @@ import { useParams, Link } from 'react-router-dom';
 import { userRepository, historicoRepository } from '../repositories/factory';
 import { reportsService, notesService } from '../services/api';
 import { User, Historico, PunchType, HistoryFilters, MonthlyAverageResponse, UserNote, NoteType } from '../types';
-import { formatCPF, formatDateBR, getPunchTypeName } from '../lib/utils';
+import { formatCPF, formatDateBR, getPunchTypeName, formatToBackendISO, formatDate, formatTime } from '../lib/utils';
+
+
 import CalendarView from '../components/CalendarView';
+import { Loader2 } from 'lucide-react';
+
 
 const UserDetail: React.FC = () => {
   const { id } = useParams<{ id: string }>();
@@ -27,6 +31,8 @@ const UserDetail: React.FC = () => {
   const [formDataHora, setFormDataHora] = useState('');
   const [formStatus, setFormStatus] = useState(false);
   const [formError, setFormError] = useState('');
+  const [isSavingManual, setIsSavingManual] = useState(false);
+
 
   // Filters
   const [filters, setFilters] = useState<HistoryFilters>({
@@ -43,12 +49,19 @@ const UserDetail: React.FC = () => {
   const [notes, setNotes] = useState<UserNote[]>([]);
   const [notesStart, setNotesStart] = useState(() => {
     const now = new Date();
-    return new Date(now.getFullYear(), now.getMonth(), 1).toISOString().split('T')[0];
+    const d = new Date(now.getFullYear(), now.getMonth(), 1);
+    const day = String(d.getDate()).padStart(2, '0');
+    const month = String(d.getMonth() + 1).padStart(2, '0');
+    return `${d.getFullYear()}-${month}-${day}`;
   });
   const [notesEnd, setNotesEnd] = useState(() => {
     const now = new Date();
-    return new Date(now.getFullYear(), now.getMonth() + 1, 0).toISOString().split('T')[0];
+    const d = new Date(now.getFullYear(), now.getMonth() + 1, 0);
+    const day = String(d.getDate()).padStart(2, '0');
+    const month = String(d.getMonth() + 1).padStart(2, '0');
+    return `${d.getFullYear()}-${month}-${day}`;
   });
+
   const [isNoteModalOpen, setIsNoteModalOpen] = useState(false);
   const [noteForm, setNoteForm] = useState<{ type: NoteType, startDate: string, endDate: string, note: string }>({
     type: 'FOLGA', startDate: '', endDate: '', note: ''
@@ -81,8 +94,11 @@ const UserDetail: React.FC = () => {
       startOfDay.setHours(0, 0, 0, 0);
       const endOfDay = new Date(selectedDate);
       endOfDay.setHours(23, 59, 59, 999);
-      combinedFilters.from = startOfDay.toISOString();
-      combinedFilters.to = endOfDay.toISOString();
+
+      // Enviamos apenas a parte da data ou garantimos o offset local para não deslocar
+      combinedFilters.from = formatToBackendISO(startOfDay.toISOString().slice(0, 16));
+      combinedFilters.to = formatToBackendISO(endOfDay.toISOString().slice(0, 16));
+
     }
 
     const result = await historicoRepository.listByUser(id, combinedFilters, { page, limit });
@@ -138,21 +154,26 @@ const UserDetail: React.FC = () => {
       }
     }
 
+    setIsSavingManual(true);
     try {
       await historicoRepository.createManual({
         userId: id,
         type: formType,
-        dataHora: new Date(formDataHora).toISOString(),
+        dataHora: formatToBackendISO(formDataHora),
         deviceId: user.deviceId,
         status: formStatus
       });
+
       setIsModalOpen(false);
       fetchHistory();
       fetchFullHistoryForCalendar();
     } catch (err) {
       setFormError('Erro ao salvar batida manual.');
+    } finally {
+      setIsSavingManual(false);
     }
   };
+
 
   const handleSaveNote = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -172,10 +193,11 @@ const UserDetail: React.FC = () => {
     try {
       const payload = {
         type: noteForm.type,
-        startDate: new Date(noteForm.startDate).toISOString(),
-        endDate: new Date(noteForm.endDate).toISOString(),
+        startDate: formatToBackendISO(noteForm.startDate),
+        endDate: formatToBackendISO(noteForm.endDate),
         note: noteForm.note
       };
+
 
       if (editingNoteId) {
         await notesService.update(id, editingNoteId, payload);
@@ -227,15 +249,22 @@ const UserDetail: React.FC = () => {
       });
       setEditingNoteId(note.id);
     } else {
-      const nowStr = new Date().toISOString().slice(0, 10);
+      const now = new Date();
+      // Ajusta para o fuso de Brasília antes de converter para string de input
+      const offset = now.getTimezoneOffset() * 60000;
+      const localISOTime = (new Date(now.getTime() - offset)).toISOString().slice(0, 16);
+
+      const nowYMD = localISOTime.split('T')[0];
+
       setNoteForm({
         type: 'FOLGA',
-        startDate: nowStr + 'T00:00',
-        endDate: nowStr + 'T23:59',
+        startDate: nowYMD + 'T00:00',
+        endDate: nowYMD + 'T23:59',
         note: ''
       });
       setEditingNoteId(null);
     }
+
     setIsNoteModalOpen(true);
     setNoteFormError('');
   };
@@ -400,10 +429,11 @@ const UserDetail: React.FC = () => {
                   <p className="text-[10px] text-slate-400 uppercase font-bold">Resumo do Filtro</p>
                   <p className="text-xs font-bold text-slate-600">
                     {notesFilterMode === 'PERIOD'
-                      ? `De ${formatDateBR(notesStart + 'T00:00:00').split(' ')[0]} até ${formatDateBR(notesEnd + 'T00:00:00').split(' ')[0]}`
+                      ? `De ${formatDate(notesStart + 'T00:00:00')} até ${formatDate(notesEnd + 'T00:00:00')}`
                       : `Exibindo todas (Tipo: ${notesTypeFilter === 'ALL' ? 'Todos' : notesTypeFilter})`
                     }
                   </p>
+
                 </div>
               </div>
             </div>
@@ -421,8 +451,9 @@ const UserDetail: React.FC = () => {
                         <span className="text-[10px] font-bold px-2 py-1 rounded-lg bg-slate-200 text-slate-700 uppercase tracking-wider">{note.type}</span>
                         <span className="text-xs text-slate-500 font-mono flex items-center gap-1">
                           <svg className="w-3 h-3 text-slate-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z" /></svg>
-                          {formatDateBR(note.startDate).split(' ')[0]} - {formatDateBR(note.endDate).split(' ')[0]}
+                          {formatDate(note.startDate)} - {formatDate(note.endDate)}
                         </span>
+
                       </div>
                       <p className="text-sm text-slate-700 leading-relaxed max-w-lg">{note.note}</p>
                     </div>
@@ -620,10 +651,19 @@ const UserDetail: React.FC = () => {
                 </button>
                 <button
                   type="submit"
-                  className="flex-1 px-4 py-3 rounded-2xl bg-blue-600 text-white font-bold hover:bg-blue-700 shadow-xl shadow-blue-500/20 active:scale-[0.98] transition-all"
+                  disabled={isSavingManual}
+                  className="flex-1 px-4 py-3 rounded-2xl bg-blue-600 text-white font-bold hover:bg-blue-700 shadow-xl shadow-blue-500/20 active:scale-[0.98] transition-all disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center gap-2"
                 >
-                  Confirmar Inserção
+                  {isSavingManual ? (
+                    <>
+                      <Loader2 className="animate-spin" size={18} />
+                      Salvando...
+                    </>
+                  ) : (
+                    'Confirmar Inserção'
+                  )}
                 </button>
+
               </div>
             </form>
           </div>
