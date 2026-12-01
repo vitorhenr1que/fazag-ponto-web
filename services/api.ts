@@ -2,20 +2,11 @@
 import axios from "axios";
 
 export const api = axios.create({
-  baseURL: `${import.meta.env.VITE_API_URL}`,
+  baseURL: import.meta.env.DEV ? '/api' : import.meta.env.VITE_API_URL || '/api',
   timeout: 15000,
+  withCredentials: true,
+  headers: { 'X-RH-Panel': '1' },
 });
-
-// Opcional: interceptor simples pra depurar erros
-api.interceptors.response.use(
-  (res) => res,
-  (err) => {
-    // Se quiser logar mais detalhes:
-    // console.log("API ERROR:", err?.response?.data || err.message);
-    return Promise.reject(err);
-  }
-);
-
 import {
   ReportTimeCardsResponse,
   MonthlyAverageResponse,
@@ -24,22 +15,19 @@ import {
 } from '../types';
 
 export const reportsService = {
-  getTimeCards: async (userId: string, start: string, end: string) => {
+  getTimeCards: async (userId: string, start: string, end: string, schedule: boolean) => {
     const { data } = await api.get<ReportTimeCardsResponse>('/reports/timecards', {
-      params: { userId, start, end }
+      params: { userId, start, end, ...(schedule ? { schedule: '1' } : {}) },
     });
     return data;
   },
 
-  getStatsReportUrl: (userId: string, start: string, end: string) => {
-    // Construct the URL manually so we can use window.open or <a> tag
-    const baseUrl = api.defaults.baseURL || '';
-    const params = new URLSearchParams({
-      userId,
-      start,
-      end
+  download: async (format: 'xlsx' | 'pdf', userId: string, start: string, end: string, schedule: boolean, preview: boolean) => {
+    const { data } = await api.get<Blob>(`/reports/timecards.${format}`, {
+      responseType: 'blob',
+      params: { userId, start, end, ...(schedule ? { schedule: '1' } : {}), ...(preview ? { preview: '1' } : {}) },
     });
-    return `${baseUrl}/reports/timecards.xlsx?${params.toString()}`;
+    return data;
   },
 
   getMonthlyAverages: async (userId: string, year: number, month: number) => {

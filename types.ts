@@ -95,7 +95,9 @@ export interface DayReport {
   };
   workedMinutes: number;
   workedLabel: string;
-  status: 'OK' | 'INCOMPLETE' | 'JUSTIFICADO';
+  expectedMinutes?: number;
+  expectedLabel?: string;
+  status: 'OK' | 'INCOMPLETE' | 'INCOMPLETO' | 'JUSTIFICADO' | 'FOLGA' | 'FALTA' | 'PREVISTO' | 'EM_ANDAMENTO' | 'REVISAR';
   observation: string | null;
 }
 
@@ -114,5 +116,8 @@ export interface ReportTimeCardsResponse {
     workedMinutes: number;
     workedLabel: string;
     incompleteDays: number;
+    expectedLabel?: string;
+    absentDays?: number;
+    reviewDays?: number;
   };
 }

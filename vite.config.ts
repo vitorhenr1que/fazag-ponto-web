@@ -8,6 +8,12 @@ export default defineConfig(({ mode }) => {
       server: {
         port: 3001,
         host: '0.0.0.0',
+        proxy: {
+          '/api': {
+            target: env.VITE_API_URL?.startsWith('http') ? env.VITE_API_URL : 'http://127.0.0.1:3333',
+            rewrite: path => path.replace(/^\/api(?=\/|$)/, ''),
+          },
+        },
       },
       plugins: [react()],
       define: {

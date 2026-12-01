@@ -1,6 +1,7 @@
 
 import { useState, useEffect, useMemo } from 'react';
 import { reportsService } from '../services/api';
+import { scheduleError, schedulesVisible } from '../services/schedules';
 import { userRepository } from '../repositories/factory';
 import { UserSummary, ReportTimeCardsResponse } from '../types';
 import { formatDateBR, parseDateNoTimezone, formatDate, formatTime } from '../lib/utils';
@@ -50,7 +51,9 @@ const Reports: React.FC = () => {
     const [filterMode, setFilterMode] = useState<FilterMode>('MONTH');
     const [customStart, setCustomStart] = useState<string>('');
     const [customEnd, setCustomEnd] = useState<string>('');
-    const [reportData, setReportData] = useState<ReportTimeCardsResponse | null>(null);
+    const [result, setReportData] = useState<{ key: string; data: ReportTimeCardsResponse } | null>(null);
+    const [scheduleMode, setScheduleMode] = useState(false);
+    const [reportError, setReportError] = useState('');
     const [loading, setLoading] = useState(false);
     const [loadingPdf, setLoadingPdf] = useState(false);
     const [loadingUsers, setLoadingUsers] = useState(true);
@@ -138,121 +141,57 @@ const Reports: React.FC = () => {
     }, [filterMode, customStart, customEnd]);
 
 
+    const queryKey = JSON.stringify([selectedUserId, range.start, range.end, scheduleMode]);
+    const reportData = result?.key === queryKey ? result.data : null;
+
     const handleGenerateReport = async () => {
-        if (!selectedUserId || !range.start || !range.end) return;
-
+        if (!selectedUserId || !range.start || !range.end || range.start > range.end) return;
         setLoading(true);
+        setReportError('');
+        setReportData(null);
         try {
-            const data = await reportsService.getTimeCards(selectedUserId, range.start, range.end);
-            setReportData(data);
-        } catch (err) {
-            console.error(err);
-            alert('Não foi possível carregar o relatório. Verifique sua conexão.');
+            const data = await reportsService.getTimeCards(selectedUserId, range.start, range.end, scheduleMode);
+            setReportData({ key: queryKey, data });
+        } catch (error) {
+            setReportError(scheduleError(error));
         } finally {
             setLoading(false);
         }
     };
 
-    const handleDownloadExcel = async () => {
-        if (!selectedUserId || !range.start || !range.end) return;
-
-        setLoading(true);
+    const exportReport = async (format: 'xlsx' | 'pdf', preview = false) => {
+        if (!reportData) return;
+        const viewer = preview ? window.open('about:blank', '_blank') : null;
+        if (preview && !viewer) {
+            setReportError('Permita a abertura de uma nova aba para visualizar o PDF.');
+            return;
+        }
+        if (viewer) viewer.opener = null;
+        setLoadingPdf(format === 'pdf');
+        setLoading(format === 'xlsx');
+        setReportError('');
         try {
-            const url = reportsService.getStatsReportUrl(selectedUserId, range.start, range.end);
-            const response = await fetch(url);
-
-            if (!response.ok) throw new Error('Falha no download');
-
-            const blob = await response.blob();
-            const fileName = `relatorio_${selectedUserId}_${new Date().getTime()}.xlsx`;
-
-            const downloadUrl = window.URL.createObjectURL(blob);
-            const link = document.createElement('a');
-            link.href = downloadUrl;
-            link.download = fileName;
-            document.body.appendChild(link);
-            link.click();
-            link.remove();
-            window.URL.revokeObjectURL(downloadUrl);
-        } catch (err) {
-            console.error(err);
-            alert('Não foi possível baixar o arquivo Excel. Verifique se o servidor está ativo.');
+            const file = await reportsService.download(format, selectedUserId, range.start, range.end, scheduleMode, preview);
+            const fileUrl = URL.createObjectURL(file);
+            if (viewer) {
+                viewer.location.replace(fileUrl);
+            } else {
+                const link = document.createElement('a');
+                link.href = fileUrl;
+                link.download = `relatorio-ponto_${range.start}_${range.end}.${format}`;
+                document.body.appendChild(link);
+                link.click();
+                link.remove();
+            }
+            window.setTimeout(() => URL.revokeObjectURL(fileUrl), 60_000);
+        } catch (error) {
+            viewer?.close();
+            setReportError(error instanceof Error ? error.message : 'Não foi possível exportar o relatório.');
         } finally {
             setLoading(false);
-        }
-    };
-
-    const handlePreviewPDF = () => {
-        const { start, end } = range;
-        const userId = selectedUserId;
-
-        // Validações
-        if (!userId) {
-            alert('Por favor, selecione um colaborador.');
-            return;
-        }
-
-        if (!start || !end) {
-            alert('Por favor, selecione as datas de início e fim.');
-            return;
-        }
-
-        if (start > end) {
-            alert('Data inicial não pode ser maior que data final');
-            return;
-        }
-
-        const apiBase = import.meta.env.VITE_API_URL;
-        const url = `${apiBase}/reports/timecards.pdf?userId=${userId}&start=${start}&end=${end}&preview=1`;
-
-        window.open(url, '_blank', 'noopener,noreferrer');
-    };
-
-    const handleDownloadPDF = async () => {
-
-        const { start, end } = range;
-        const userId = selectedUserId;
-
-        // Validações
-        if (!userId) {
-            alert('Por favor, selecione um colaborador.');
-            return;
-        }
-
-        if (!start || !end) {
-            alert('Por favor, selecione as datas de início e fim.');
-            return;
-        }
-
-        if (start > end) {
-            alert('Data inicial não pode ser maior que data final');
-            return;
-        }
-
-        setLoadingPdf(true);
-        try {
-            const apiBase = import.meta.env.VITE_API_URL;
-            const url = `${apiBase}/reports/timecards.pdf?userId=${userId}&start=${start}&end=${end}`;
-            console.log('PDF URL FINAL (Navegação):', url);
-
-            // Abre a URL em uma nova aba ou inicia o download direto
-            // A utilização do 'a' com 'download' respeita o Content-Disposition do backend
-            const link = document.createElement('a');
-            link.href = url;
-            link.target = '_blank';
-            link.download = ''; // O backend define o nome via Content-Disposition
-            document.body.appendChild(link);
-            link.click();
-            document.body.removeChild(link);
-
-        } catch (err: any) {
-            console.error('Erro ao disparar download do PDF:', err);
-            alert('Não foi possível iniciar o download do PDF.');
-        } finally {
             setLoadingPdf(false);
         }
     };
-
 
     const getStatusBadge = (status: string) => {
 
@@ -265,6 +204,7 @@ const Reports: React.FC = () => {
                     </div>
                 );
             case 'INCOMPLETE':
+            case 'INCOMPLETO':
                 return (
                     <div className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-amber-50 text-amber-700 border border-amber-100">
                         <AlertCircle size={12} />
@@ -278,6 +218,16 @@ const Reports: React.FC = () => {
                         <span className="text-[10px] font-bold uppercase">Justificado</span>
                     </div>
                 );
+            case 'FALTA':
+                return <span className="rounded-full bg-rose-100 px-2 py-1 text-xs font-semibold text-rose-800">Falta</span>;
+            case 'REVISAR':
+                return <span className="rounded-full bg-amber-100 px-2 py-1 text-xs font-semibold text-amber-800">Revisar</span>;
+            case 'PREVISTO':
+            case 'EM_ANDAMENTO':
+            case 'FOLGA':
+                return <span className="rounded-full bg-slate-100 px-2 py-1 text-xs font-semibold text-slate-700">
+                    {{ PREVISTO: 'Previsto', EM_ANDAMENTO: 'Em andamento', FOLGA: 'Folga da escala' }[status]}
+                </span>;
             default:
                 return (
                     <div className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-slate-50 text-slate-500 border border-slate-100">
@@ -397,20 +347,20 @@ const Reports: React.FC = () => {
                         {filterMode === 'CUSTOM' && (
                             <>
                                 <div className="space-y-3 animate-in fade-in slide-in-from-top-2 duration-300">
-                                    <label className="text-sm font-bold text-slate-700">Data Inicial</label>
+                                    <label htmlFor="report-start" className="text-sm font-bold text-slate-700">Data Inicial</label>
                                     <input
                                         type="date"
                                         className="w-full bg-slate-50 border border-slate-200 rounded-2xl px-4 py-3 text-slate-700 font-medium focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 transition-all outline-none"
-                                        value={customStart}
+                                        id="report-start" value={customStart}
                                         onChange={(e) => setCustomStart(e.target.value)}
                                     />
                                 </div>
                                 <div className="space-y-3 animate-in fade-in slide-in-from-top-2 duration-300">
-                                    <label className="text-sm font-bold text-slate-700">Data Final</label>
+                                    <label htmlFor="report-end" className="text-sm font-bold text-slate-700">Data Final</label>
                                     <input
                                         type="date"
                                         className="w-full bg-slate-50 border border-slate-200 rounded-2xl px-4 py-3 text-slate-700 font-medium focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 transition-all outline-none"
-                                        value={customEnd}
+                                        id="report-end" value={customEnd}
                                         onChange={(e) => setCustomEnd(e.target.value)}
                                     />
                                 </div>
@@ -418,10 +368,23 @@ const Reports: React.FC = () => {
                         )}
                     </div>
 
+                    {schedulesVisible && (
+                        <div className="mt-5 space-y-3">
+                            <label className="flex items-center gap-2 text-sm font-semibold text-slate-700">
+                                <input type="checkbox" checked={scheduleMode} onChange={event => {
+                                    setScheduleMode(event.target.checked);
+                                    setReportError('');
+                                }} />
+                                Apurar pela escala
+                            </label>
+                        </div>
+                    )}
+                    {reportError && <p role="alert" className="mt-4 text-sm text-red-700">{reportError}</p>}
+
                     <div className="mt-8 flex flex-col sm:flex-row gap-4">
                         <button
                             onClick={handleGenerateReport}
-                            disabled={loading || !selectedUserId}
+                            disabled={loading || loadingPdf || !selectedUserId || !range.start || !range.end || range.start > range.end}
                             className="flex-1 bg-blue-600 text-white font-bold py-4 rounded-2xl hover:bg-blue-700 transition-all shadow-lg shadow-blue-600/25 active:scale-[0.98] disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center gap-3"
                         >
                             {loading ? (
@@ -440,8 +403,8 @@ const Reports: React.FC = () => {
                         {reportData && (
                             <>
                                 <button
-                                    onClick={handleDownloadExcel}
-                                    disabled={loading}
+                                    onClick={() => exportReport('xlsx')}
+                                    disabled={loading || loadingPdf}
                                     className="px-8 py-4 border-2 border-slate-200 text-slate-600 font-bold rounded-2xl hover:bg-slate-50 hover:border-slate-300 transition-all flex items-center justify-center gap-3 disabled:opacity-50"
                                 >
                                     <FileDown size={20} className="text-emerald-600" />
@@ -449,8 +412,8 @@ const Reports: React.FC = () => {
                                 </button>
 
                                 <button
-                                    onClick={handleDownloadPDF}
-                                    disabled={loadingPdf || !selectedUserId || !range.start || !range.end}
+                                    onClick={() => exportReport('pdf')}
+                                    disabled={loading || loadingPdf || !selectedUserId || !range.start || !range.end}
                                     className="px-8 py-4 border-2 border-slate-200 text-slate-600 font-bold rounded-2xl hover:bg-slate-50 hover:border-slate-300 transition-all flex items-center justify-center gap-3 disabled:opacity-50"
                                 >
                                     {loadingPdf ? (
@@ -462,8 +425,8 @@ const Reports: React.FC = () => {
                                 </button>
 
                                 <button
-                                    onClick={handlePreviewPDF}
-                                    disabled={loadingPdf || !selectedUserId || !range.start || !range.end}
+                                    onClick={() => exportReport('pdf', true)}
+                                    disabled={loading || loadingPdf || !selectedUserId || !range.start || !range.end}
                                     className="px-8 py-4 border-2 border-slate-200 text-slate-600 font-bold rounded-2xl hover:bg-slate-50 hover:border-slate-300 transition-all flex items-center justify-center gap-3 disabled:opacity-50"
                                 >
                                     <Eye size={20} className="text-blue-600" />
@@ -479,6 +442,11 @@ const Reports: React.FC = () => {
 
             {reportData && (
                 <div className="space-y-8 animate-in fade-in slide-in-from-bottom-8 duration-700 ease-out">
+                    {scheduleMode && reportData.totals.absentDays === undefined && (
+                        <p role="status" className="rounded-xl bg-slate-100 px-4 py-3 text-sm text-slate-700">
+                            Apuração por escala indisponível para este funcionário ou período. Exibindo o espelho padrão.
+                        </p>
+                    )}
                     {/* Sumário */}
                     <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
                         <div className="bg-white p-6 rounded-3xl border border-slate-200 shadow-sm relative overflow-hidden group">
@@ -498,7 +466,9 @@ const Reports: React.FC = () => {
                                 <p className="text-4xl font-black text-emerald-600">{reportData.totals.workedLabel}</p>
                                 <p className="text-sm font-bold text-slate-400">horas</p>
                             </div>
-                            <p className="text-xs text-slate-400 mt-2 font-medium">Equivale a {reportData.totals.workedMinutes} minutos</p>
+                            <p className="text-xs text-slate-500 mt-2 font-medium">
+                                {reportData.totals.expectedLabel === undefined ? `Equivale a ${reportData.totals.workedMinutes} minutos` : `${reportData.totals.expectedLabel} h previstas`}
+                            </p>
                         </div>
 
                         <div className="bg-white p-6 rounded-3xl border border-slate-200 shadow-sm relative overflow-hidden group">
@@ -507,7 +477,12 @@ const Reports: React.FC = () => {
                             <p className={`text-4xl font-black mt-1 ${reportData.totals.incompleteDays > 0 ? 'text-rose-600' : 'text-emerald-500'}`}>
                                 {reportData.totals.incompleteDays}
                             </p>
-                            <p className="text-xs text-slate-400 mt-2 font-medium">Dias com marcações pendentes</p>
+                            <p className="text-xs text-slate-500 mt-2 font-medium">Dias com marcações pendentes</p>
+                            {reportData.totals.absentDays !== undefined && (
+                                <p className="text-sm font-semibold text-rose-800 mt-2">
+                                    {reportData.totals.absentDays} {reportData.totals.absentDays === 1 ? 'falta' : 'faltas'} · {reportData.totals.reviewDays} para revisão
+                                </p>
+                            )}
                         </div>
                     </div>
 
@@ -571,6 +546,7 @@ const Reports: React.FC = () => {
                                                     <span className="text-sm font-black text-slate-800 bg-slate-100 px-3 py-1.5 rounded-xl">
                                                         {day.workedLabel}
                                                     </span>
+                                                    {day.expectedLabel !== undefined && <span className="mt-1 block text-xs text-slate-600">{day.expectedLabel} previstas</span>}
                                                 </td>
                                                 <td className="px-8 py-5 text-right">
                                                     <div className="flex flex-col items-end gap-1.5">

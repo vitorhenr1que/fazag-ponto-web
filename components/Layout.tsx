@@ -1,11 +1,28 @@
 
 
+import { useState } from 'react';
 import { Link, useLocation } from 'react-router-dom';
 import { useAuth } from '../AuthContext';
+import { CalendarRange } from 'lucide-react';
+import { schedulesVisible } from '../services/schedules';
 
 const Layout: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const location = useLocation();
-  const { logout } = useAuth();
+  const { username, logout } = useAuth();
+  const [logoutError, setLogoutError] = useState('');
+  const [signingOut, setSigningOut] = useState(false);
+
+  async function signOut() {
+    setSigningOut(true);
+    setLogoutError('');
+    try {
+      await logout();
+    } catch {
+      setLogoutError('Não foi possível encerrar a sessão. Tente novamente.');
+    } finally {
+      setSigningOut(false);
+    }
+  }
 
   const navItems = [
     {
@@ -18,6 +35,7 @@ const Layout: React.FC<{ children: React.ReactNode }> = ({ children }) => {
         <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M12 4.354a4 4 0 110 5.292M15 21H3v-1a6 6 0 0112 0v1zm0 0h6v-1a6 6 0 00-9-5.197M13 7a4 4 0 11-8 0 4 4 0 018 0z" /></svg>
       )
     },
+    ...(schedulesVisible ? [{ label: 'Escalas', path: '/schedules', icon: <CalendarRange className="h-5 w-5" aria-hidden /> }] : []),
     {
       label: 'Registros', path: '/pending', icon: (
         <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2m-6 9l2 2 4-4" /></svg>
@@ -31,24 +49,24 @@ const Layout: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   ];
 
   return (
-    <div className="min-h-screen flex bg-slate-50">
+    <div className="min-h-screen flex flex-col bg-slate-50 md:flex-row">
       {/* Sidebar */}
-      <aside className="w-64 bg-slate-900 text-slate-300 flex flex-col fixed inset-y-0 shadow-2xl z-20">
+      <aside className="z-20 flex w-full flex-col bg-slate-900 text-slate-300 md:fixed md:inset-y-0 md:w-64 md:shadow-2xl">
         <div className="p-6">
           <h1 className="text-xl font-bold text-white flex items-center gap-3">
             <div className="w-10 h-10 bg-blue-600 rounded-xl flex items-center justify-center text-sm shadow-lg shadow-blue-500/30">RH</div>
-            <span>Ponto FAZAG</span>
+            <span>Ponto UNIFAZAG</span>
           </h1>
         </div>
 
-        <nav className="flex-1 px-4 space-y-1 py-4">
+        <nav className="grid flex-1 grid-cols-2 gap-1 px-4 py-3 sm:grid-cols-3 md:block md:space-y-1 md:py-4">
           {navItems.map((item) => {
             const isActive = location.pathname === item.path;
             return (
               <Link
                 key={item.path}
                 to={item.path}
-                className={`flex items-center gap-3 px-4 py-3 rounded-xl transition-all ${isActive ? 'bg-blue-600 text-white shadow-lg shadow-blue-500/20' : 'hover:bg-slate-800'
+                className={`flex items-center gap-2 rounded-xl px-2 py-2 text-sm md:gap-3 md:px-4 md:py-3 md:text-base transition-all ${isActive ? 'bg-blue-600 text-white shadow-lg shadow-blue-500/20' : 'hover:bg-slate-800'
                   }`}
               >
                 {item.icon}
@@ -65,23 +83,25 @@ const Layout: React.FC<{ children: React.ReactNode }> = ({ children }) => {
                 ADM
               </div>
               <div className="text-sm">
-                <p className="font-semibold text-white">Gestor</p>
+                <p className="font-semibold text-white">{username ?? 'Gestor'}</p>
                 <p className="text-xs text-slate-500">Administrador</p>
               </div>
             </div>
             <button
-              onClick={logout}
+              onClick={signOut}
+              disabled={signingOut}
               className="p-2 hover:bg-slate-800 rounded-lg text-slate-500 hover:text-red-400 transition-colors"
               title="Sair do sistema"
             >
               <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M17 16l4-4m0 0l-4-4m4 4H7m6 4v1a3 3 0 01-3 3H6a3 3 0 01-3-3V7a3 3 0 013-3h4a3 3 0 013 3v1" /></svg>
             </button>
           </div>
+          {logoutError && <p role="alert" className="mt-2 text-xs text-rose-200">{logoutError}</p>}
         </div>
       </aside>
 
       {/* Content Area */}
-      <main className="flex-1 ml-64 p-8 min-h-screen">
+      <main className="min-h-screen min-w-0 flex-1 p-4 md:ml-64 md:p-8">
         {children}
       </main>
     </div>
