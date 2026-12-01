@@ -64,4 +64,9 @@ export const scheduleService = {
   async assign(userId: string, body: { versionId: string; startDate: string; phase: number }) {
     await api.post(`/work-schedules/users/${encodeURIComponent(userId)}`, body);
   },
+  async cancelAssignment(userId: string, assignment: Assignment, mode: 'scheduled' | 'current') {
+    await api.delete(`/work-schedules/users/${encodeURIComponent(userId)}/assignments/${encodeURIComponent(assignment.id)}`, {
+      params: { mode, versionId: assignment.version.id },
+    });
+  },
 };

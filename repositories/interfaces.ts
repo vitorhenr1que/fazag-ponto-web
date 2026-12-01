@@ -21,6 +21,7 @@ export interface IHistoricoRepository {
   listByUser(userId: string, filters: HistoryFilters, pagination: PaginationParams): Promise<{ history: Historico[], total: number }>;
   listRecent(limit: number): Promise<Historico[]>;
   listPending(pagination: PaginationParams): Promise<{ history: Historico[], total: number }>;
+  deletePunch(userId: string, punchId: string): Promise<void>;
   createManual(data: { 
     userId: string, 
     type: PunchType, 

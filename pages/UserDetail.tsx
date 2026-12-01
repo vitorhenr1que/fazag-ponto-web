@@ -9,15 +9,19 @@ import { formatCPF, formatDateBR, getPunchTypeName, formatToBackendISO, formatDa
 
 import CalendarView from '../components/CalendarView';
 import UserSchedulePanel from '../components/UserSchedulePanel';
-import { Loader2 } from 'lucide-react';
+import { Loader2, Trash2 } from 'lucide-react';
 
 
-const UserDetail: React.FC = () => {
-  const { id } = useParams<{ id: string }>();
+function UserDetailContent({ id }: { id?: string }) {
   const [user, setUser] = useState<User | null>(null);
   const [history, setHistory] = useState<Historico[]>([]);
   const [fullHistory, setFullHistory] = useState<Historico[]>([]); // For calendar dots
   const [loading, setLoading] = useState(true);
+  const [historyRevision, setHistoryRevision] = useState(0);
+  const [historyError, setHistoryError] = useState('');
+  const [deletingPunch, setDeletingPunch] = useState<string | null>(null);
+  const [deleteError, setDeleteError] = useState('');
+  const [deleteNotice, setDeleteNotice] = useState('');
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [total, setTotal] = useState(0);
   const [page, setPage] = useState(1);
@@ -78,16 +82,25 @@ const UserDetail: React.FC = () => {
     setUser(u);
   };
 
-  const fetchFullHistoryForCalendar = async () => {
-    if (!id) return;
-    // Simple way to get all for markers: fetch without pagination or high limit
-    const result = await historicoRepository.listByUser(id, {}, { page: 1, limit: 1000 });
-    setFullHistory(result.history);
-  };
+  useEffect(() => {
+    fetchUser();
+    setActualYear(new Date().getFullYear());
+  }, [id]);
 
-  const fetchHistory = async () => {
+  useEffect(() => {
     if (!id) return;
+    let active = true;
+    historicoRepository.listByUser(id, {}, { page: 1, limit: 1000 })
+      .then(result => { if (active) setFullHistory(result.history); })
+      .catch(console.error);
+    return () => { active = false; };
+  }, [id, historyRevision]);
+
+  useEffect(() => {
+    if (!id) return;
+    let active = true;
     setLoading(true);
+    setHistoryError('');
 
     const combinedFilters = { ...filters };
     if (selectedDate) {
@@ -99,30 +112,36 @@ const UserDetail: React.FC = () => {
       // Enviamos apenas a parte da data ou garantimos o offset local para não deslocar
       combinedFilters.from = formatToBackendISO(startOfDay.toISOString().slice(0, 16));
       combinedFilters.to = formatToBackendISO(endOfDay.toISOString().slice(0, 16));
-
     }
 
-    const result = await historicoRepository.listByUser(id, combinedFilters, { page, limit });
-    setHistory(result.history);
-    setTotal(result.total);
-    setLoading(false);
-  };
+    historicoRepository.listByUser(id, combinedFilters, { page, limit })
+      .then(result => {
+        if (!active) return;
+        const lastPage = Math.max(1, Math.ceil(result.total / limit));
+        if (page > lastPage) {
+          setPage(lastPage);
+          return;
+        }
+        setHistory(result.history);
+        setTotal(result.total);
+        setLoading(false);
+      })
+      .catch(() => {
+        if (!active) return;
+        setHistoryError('Não foi possível atualizar o histórico de batidas.');
+        setLoading(false);
+      });
+    return () => { active = false; };
+  }, [id, page, filters, selectedDate, historyRevision]);
 
   useEffect(() => {
-    fetchUser();
-    fetchFullHistoryForCalendar();
-    setActualYear(new Date().getFullYear())
-  }, [id]);
-
-  useEffect(() => {
-    fetchHistory();
-  }, [id, page, filters, selectedDate]);
-
-  useEffect(() => {
-    if (id) {
-      reportsService.getMonthlyAverages(id, avgYear, avgMonth).then(setAverages).catch(console.error);
-    }
-  }, [id, avgYear, avgMonth]);
+    if (!id) return;
+    let active = true;
+    reportsService.getMonthlyAverages(id, avgYear, avgMonth)
+      .then(result => { if (active) setAverages(result); })
+      .catch(console.error);
+    return () => { active = false; };
+  }, [id, avgYear, avgMonth, historyRevision]);
 
   useEffect(() => {
     if (!id) return;
@@ -166,8 +185,7 @@ const UserDetail: React.FC = () => {
       });
 
       setIsModalOpen(false);
-      fetchHistory();
-      fetchFullHistoryForCalendar();
+      setHistoryRevision(revision => revision + 1);
     } catch (err) {
       setFormError('Erro ao salvar batida manual.');
     } finally {
@@ -175,6 +193,26 @@ const UserDetail: React.FC = () => {
     }
   };
 
+
+  async function deletePunch(punch: Historico) {
+    if (!id || punch.userId !== id || deletingPunch) return;
+    if (!window.confirm(`Apagar a batida de ${getPunchTypeName(punch.type)} de ${formatDateBR(punch.dataHora)} (protocolo ${punch.protocolo})? Ela será excluída da apuração de ponto.`)) return;
+
+    setDeletingPunch(punch.id);
+    setDeleteError('');
+    setDeleteNotice('');
+    try {
+      await historicoRepository.deletePunch(id, punch.id);
+      setHistory(current => current.filter(item => item.id !== punch.id));
+      setFullHistory(current => current.filter(item => item.id !== punch.id));
+      setHistoryRevision(revision => revision + 1);
+      setDeleteNotice('Batida apagada.');
+    } catch {
+      setDeleteError('Não foi possível apagar a batida. Tente novamente.');
+    } finally {
+      setDeletingPunch(null);
+    }
+  }
 
   const handleSaveNote = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -221,7 +259,7 @@ const UserDetail: React.FC = () => {
         const allNotes = await notesService.list(id);
         setNotes(notesTypeFilter === 'ALL' ? allNotes : allNotes.filter(n => n.type === notesTypeFilter));
       }
-      fetchHistory();
+      setHistoryRevision(revision => revision + 1);
     } catch (err: any) {
       const msg = err.response?.data?.error || 'Erro ao salvar observação.';
       setNoteFormError(msg);
@@ -233,7 +271,7 @@ const UserDetail: React.FC = () => {
     try {
       await notesService.delete(id, noteId);
       setNotes(n => n.filter(x => x.id !== noteId));
-      fetchHistory();
+      setHistoryRevision(revision => revision + 1);
     } catch (err: any) {
       const msg = err.response?.data?.error || 'Não foi possível excluir a observação.';
       alert(msg);
@@ -503,6 +541,16 @@ const UserDetail: React.FC = () => {
             </button>
           </div>
 
+          {deleteError && <p role="alert" className="text-sm text-rose-700">{deleteError}</p>}
+          {deleteNotice && <p role="status" className="text-sm text-emerald-700">{deleteNotice}</p>}
+          {historyError && (
+            <div className="flex flex-wrap items-center gap-2">
+              <p role="alert" className="text-sm text-rose-700">{historyError}</p>
+              <button type="button" onClick={() => setHistoryRevision(revision => revision + 1)} className="text-sm font-semibold text-blue-700 hover:underline">
+                Atualizar histórico
+              </button>
+            </div>
+          )}
           <div className="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
             <div className="overflow-x-auto">
               <table className="w-full text-left">
@@ -512,13 +560,14 @@ const UserDetail: React.FC = () => {
                     <th className="px-6 py-4">Tipo</th>
                     <th className="px-6 py-4">Protocolo</th>
                     <th className="px-6 py-4">Status</th>
+                    <th scope="col" className="px-4 py-4"><span className="sr-only">Ações</span></th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100 text-sm">
                   {loading ? (
                     Array.from({ length: 5 }).map((_, i) => (
                       <tr key={i} className="animate-pulse">
-                        <td className="px-6 py-5" colSpan={4}><div className="h-4 bg-slate-50 rounded w-full"></div></td>
+                        <td className="px-6 py-5" colSpan={5}><div className="h-4 bg-slate-50 rounded w-full"></div></td>
                       </tr>
                     ))
                   ) : history.length > 0 ? (
@@ -546,11 +595,25 @@ const UserDetail: React.FC = () => {
                             </span>
                           )}
                         </td>
+                        <td className="px-4 py-4 text-right">
+                          <button
+                            type="button"
+                            title="Apagar batida"
+                            aria-label={`Apagar batida ${h.protocolo}`}
+                            disabled={deletingPunch !== null || Boolean(historyError)}
+                            onClick={() => deletePunch(h)}
+                            className="inline-flex h-10 w-10 items-center justify-center rounded-lg text-rose-700 hover:bg-rose-50 focus-visible:ring-2 focus-visible:ring-rose-600 disabled:opacity-50"
+                          >
+                            {deletingPunch === h.id
+                              ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
+                              : <Trash2 className="h-4 w-4" aria-hidden="true" />}
+                          </button>
+                        </td>
                       </tr>
                     ))
                   ) : (
                     <tr>
-                      <td colSpan={4} className="px-6 py-20 text-center">
+                      <td colSpan={5} className="px-6 py-20 text-center">
                         <div className="flex flex-col items-center gap-3 text-slate-300">
                           <svg className="w-12 h-12 opacity-10" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2m-6 9l2 2 4-4" /></svg>
                           <p className="font-medium">Nenhum registro encontrado para este filtro.</p>
@@ -771,6 +834,9 @@ const UserDetail: React.FC = () => {
       )}
     </div>
   );
-};
+}
 
-export default UserDetail;
+export default function UserDetail() {
+  const { id } = useParams<{ id: string }>();
+  return <UserDetailContent key={id} id={id} />;
+}

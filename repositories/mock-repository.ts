@@ -117,6 +117,11 @@ export class MockUserRepository implements IUserRepository {
 }
 
 export class MockHistoricoRepository implements IHistoricoRepository {
+  async deletePunch(userId: string, punchId: string): Promise<void> {
+    const index = _history.findIndex(punch => punch.id === punchId && punch.userId === userId);
+    if (index >= 0) _history.splice(index, 1);
+  }
+
   async listByUser(userId: string, filters: HistoryFilters, pagination: PaginationParams): Promise<{ history: Historico[], total: number }> {
     let filtered = _history.filter(h => h.userId === userId);
 

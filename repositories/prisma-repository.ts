@@ -97,6 +97,11 @@ export class PrismaUserRepository implements IUserRepository {
 type HistoryByUserApiResponse = { historicos: Historico[] };
 
 export class PrismaHistoricoRepository implements IHistoricoRepository {
+  async deletePunch(userId: string, punchId: string): Promise<void> {
+    const response = await api.delete(`/users/${encodeURIComponent(userId)}/punches/${encodeURIComponent(punchId)}`);
+    if (response.status !== 204) throw new Error('A API não confirmou a exclusão da batida.');
+  }
+
   async listByUser(
     userId: string,
     filters: HistoryFilters,

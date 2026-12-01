@@ -1,6 +1,8 @@
 
 import React, { useState } from 'react';
 
+const weekdays = ['Domingo', 'Segunda-feira', 'Terça-feira', 'Quarta-feira', 'Quinta-feira', 'Sexta-feira', 'Sábado'];
+
 interface CalendarProps {
   selectedDate: Date;
   onSelectDate: (date: Date) => void;
@@ -74,8 +76,11 @@ const CalendarView: React.FC<CalendarProps> = ({ selectedDate, onSelectDate, ent
       </div>
       <div className="p-2">
         <div className="grid grid-cols-7 mb-2">
-          {['D', 'S', 'T', 'Q', 'Q', 'S', 'S'].map(d => (
-            <div key={d} className="text-center text-[10px] font-bold text-slate-400 py-1">{d}</div>
+          {weekdays.map(day => (
+            <div key={day} className="text-center text-[10px] font-bold text-slate-400 py-1">
+              <span aria-hidden="true">{day[0]}</span>
+              <span className="sr-only">{day}</span>
+            </div>
           ))}
         </div>
         <div className="grid grid-cols-7 gap-1">
