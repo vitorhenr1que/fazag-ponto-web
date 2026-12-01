@@ -1,8 +1,6 @@
 import { isAxiosError } from 'axios';
 import { api } from './api';
 
-export const schedulesVisible = import.meta.env.VITE_SCHEDULES_ENABLED === 'true';
-
 export type Shift = {
   start: string;
   end: string;
@@ -41,12 +39,16 @@ export function scheduleError(error: unknown) {
   if (isAxiosError(error) && typeof error.response?.data?.error === 'string') {
     return error.response.data.error;
   }
-  return 'Não foi possível concluir a operação. Tente novamente.';
+  if (isAxiosError(error) && !error.response) return 'Não foi possível conectar à API configurada neste painel.';
+  return error instanceof Error && !isAxiosError(error)
+    ? error.message
+    : 'Não foi possível concluir a operação. Tente novamente.';
 }
 
 export const scheduleService = {
-  async list() {
-    const { data } = await api.get<ScheduleVersion[]>('/work-schedules');
+  async list(signal?: AbortSignal) {
+    const { data } = await api.get<ScheduleVersion[]>('/work-schedules', { signal });
+    if (!Array.isArray(data)) throw new Error('A API configurada não retornou a lista de escalas.');
     return data;
   },
   async save(body: { name: string; days: CycleDay[]; scheduleId?: string }) {

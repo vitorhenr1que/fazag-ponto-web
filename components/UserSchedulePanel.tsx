@@ -26,12 +26,13 @@ function ScheduleAssignment({ userId }: { userId: string }) {
   const [message, setMessage] = useState('');
   const [saving, setSaving] = useState(false);
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState('');
   const [revision, setRevision] = useState(0);
 
   useEffect(() => {
     let active = true;
     scheduleService.list().then(data => { if (active) setModels(data); })
-      .catch(error => { if (active) setError(scheduleError(error)); })
+      .catch(error => { if (active) setLoadError(scheduleError(error)); })
       .finally(() => { if (active) setLoading(false); });
     return () => { active = false; };
   }, []);
@@ -70,7 +71,8 @@ function ScheduleAssignment({ userId }: { userId: string }) {
   return (
     <div className="space-y-5">
       {loading && <p role="status" className="text-sm text-slate-600">Carregando escalas…</p>}
-      {!loading && !models.length && <p className="text-sm text-slate-600">Cadastre um modelo em <Link className="font-semibold text-blue-700 underline" to="/schedules">Escalas</Link> para criar um vínculo.</p>}
+      {loadError && <p role="alert" className="text-sm text-red-700">{loadError}</p>}
+      {!loading && !loadError && !models.length && <p className="text-sm text-slate-600">Cadastre um modelo em <Link className="font-semibold text-blue-700 underline" to="/schedules">Escalas</Link> para criar um vínculo.</p>}
       {models.length > 0 && (
         <form onSubmit={submit}>
           <fieldset disabled={saving} className="grid items-end gap-3 md:grid-cols-2 xl:grid-cols-4">

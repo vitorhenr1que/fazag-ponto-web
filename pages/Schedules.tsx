@@ -39,10 +39,19 @@ function ScheduleEditor() {
   const [notice, setNotice] = useState('');
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
+  const [loadError, setLoadError] = useState('');
+  const [loadAttempt, setLoadAttempt] = useState(0);
 
   useEffect(() => {
-    scheduleService.list().then(setSchedules).catch(error => setError(scheduleError(error))).finally(() => setLoading(false));
-  }, []);
+    const request = new AbortController();
+    setLoading(true);
+    setLoadError('');
+    scheduleService.list(request.signal)
+      .then(data => { if (!request.signal.aborted) setSchedules(data); })
+      .catch(error => { if (!request.signal.aborted) setLoadError(scheduleError(error)); })
+      .finally(() => { if (!request.signal.aborted) setLoading(false); });
+    return () => request.abort();
+  }, [loadAttempt]);
 
   function load(schedule: ScheduleVersion | null) {
     setSource(schedule);
@@ -85,8 +94,15 @@ function ScheduleEditor() {
           <h2 className="font-bold text-slate-800">Escalas cadastradas</h2>
           <button type="button" disabled={saving} onClick={() => load(null)} className="text-sm font-bold text-blue-700">Nova escala</button>
         </div>
+        {loadError && (
+          <div className="mb-3 space-y-2">
+            <p role="alert" className="text-sm text-red-700">{loadError}</p>
+            <button type="button" onClick={() => setLoadAttempt(attempt => attempt + 1)}
+              className="text-sm font-semibold text-blue-700 hover:underline">Tentar novamente</button>
+          </div>
+        )}
         {loading && <p className="text-sm text-slate-600">Carregando escalas…</p>}
-        {!schedules.length && !loading && <p className="text-sm text-slate-600">Nenhuma escala cadastrada.</p>}
+        {!schedules.length && !loading && !loadError && <p className="text-sm text-slate-600">Nenhuma escala cadastrada.</p>}
         <ul className="space-y-2">
           {schedules.map(schedule => (
             <li key={schedule.scheduleId}>
@@ -102,7 +118,7 @@ function ScheduleEditor() {
 
       <form onSubmit={submit} className="space-y-4 rounded-2xl border border-slate-200 bg-white p-5">
         <h2 className="text-lg font-bold text-slate-800">{source ? 'Editar escala' : 'Nova escala'}</h2>
-        <fieldset disabled={saving || loading} className="space-y-4">
+        <fieldset disabled={saving || loading || Boolean(loadError)} className="space-y-4">
           <div className="grid gap-3 md:grid-cols-2">
             <label className="space-y-1 text-sm font-semibold text-slate-700">Nome da escala
               <input required maxLength={100} className={inputClass} value={name} onChange={event => setName(event.target.value)} />

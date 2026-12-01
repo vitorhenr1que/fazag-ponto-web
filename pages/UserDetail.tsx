@@ -9,7 +9,6 @@ import { formatCPF, formatDateBR, getPunchTypeName, formatToBackendISO, formatDa
 
 import CalendarView from '../components/CalendarView';
 import UserSchedulePanel from '../components/UserSchedulePanel';
-import { schedulesVisible } from '../services/schedules';
 import { Loader2 } from 'lucide-react';
 
 
@@ -285,7 +284,7 @@ const UserDetail: React.FC = () => {
         </div>
       </div>
 
-      {schedulesVisible && user && id && <UserSchedulePanel userId={id} />}
+      {user && id && <UserSchedulePanel userId={id} />}
 
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
         {/* Left Column: Calendar and Stats */}

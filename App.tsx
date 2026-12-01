@@ -9,7 +9,6 @@ import Pending from './pages/Pending';
 import Reports from './pages/Reports';
 import Login from './pages/Login';
 import Schedules from './pages/Schedules';
-import { schedulesVisible } from './services/schedules';
 
 const ProtectedRoute: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const { isAuthenticated, loading } = useAuth();
@@ -28,7 +27,7 @@ const AppRoutes: React.FC = () => {
       <Route path="/" element={<ProtectedRoute><Dashboard /></ProtectedRoute>} />
       <Route path="/users" element={<ProtectedRoute><Users /></ProtectedRoute>} />
       <Route path="/users/:id" element={<ProtectedRoute><UserDetail /></ProtectedRoute>} />
-      {schedulesVisible && <Route path="/schedules" element={<ProtectedRoute><Schedules /></ProtectedRoute>} />}
+      <Route path="/schedules" element={<ProtectedRoute><Schedules /></ProtectedRoute>} />
       <Route path="/reports" element={<ProtectedRoute><Reports /></ProtectedRoute>} />
       <Route path="/pending" element={<ProtectedRoute><Pending /></ProtectedRoute>} />
       <Route path="*" element={<Navigate to="/" replace />} />

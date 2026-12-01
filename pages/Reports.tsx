@@ -1,7 +1,7 @@
 
 import { useState, useEffect, useMemo } from 'react';
 import { reportsService } from '../services/api';
-import { scheduleError, schedulesVisible } from '../services/schedules';
+import { scheduleError } from '../services/schedules';
 import { userRepository } from '../repositories/factory';
 import { UserSummary, ReportTimeCardsResponse } from '../types';
 import { formatDateBR, parseDateNoTimezone, formatDate, formatTime } from '../lib/utils';
@@ -368,17 +368,15 @@ const Reports: React.FC = () => {
                         )}
                     </div>
 
-                    {schedulesVisible && (
-                        <div className="mt-5 space-y-3">
-                            <label className="flex items-center gap-2 text-sm font-semibold text-slate-700">
-                                <input type="checkbox" checked={scheduleMode} onChange={event => {
-                                    setScheduleMode(event.target.checked);
-                                    setReportError('');
-                                }} />
-                                Apurar pela escala
-                            </label>
-                        </div>
-                    )}
+                    <div className="mt-5 space-y-3">
+                        <label className="flex items-center gap-2 text-sm font-semibold text-slate-700">
+                            <input type="checkbox" checked={scheduleMode} onChange={event => {
+                                setScheduleMode(event.target.checked);
+                                setReportError('');
+                            }} />
+                            Apurar pela escala
+                        </label>
+                    </div>
                     {reportError && <p role="alert" className="mt-4 text-sm text-red-700">{reportError}</p>}
 
                     <div className="mt-8 flex flex-col sm:flex-row gap-4">
